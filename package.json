@@ -1,6 +1,6 @@
 {
   "name": "companion-module-videopathe-qplayer",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "description": "Bitfocus Companion module for QPlayer",
   "main": "dist/main.js",
   "type": "module",
