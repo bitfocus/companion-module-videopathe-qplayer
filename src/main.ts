@@ -12,6 +12,7 @@ import { UpdateActions } from './actions.js'
 import { DEFAULT_POLL_INTERVAL_MS, GetConfigFields, type ModuleConfig, type ModuleSecrets } from './config.js'
 import { UpdateFeedbacks } from './feedbacks.js'
 import { UpdatePresets } from './presets.js'
+import { DEFAULT_OSC_PORT, encodeOscMessage, sendOscMessage } from './osc.js'
 import {
 	type MonitorWindowTargetStatus,
 	type QPlayerLibraryItem,
@@ -19,6 +20,7 @@ import {
 	type QPlayerNdiStatus,
 	type QPlayerNetworkInfoResponse,
 	type QPlayerOmtStatus,
+	type QPlayerOscStatus,
 	type QPlayerPlaylistData,
 	type QPlayerStateSnapshot,
 	type QPlayerStatusResponse,
@@ -28,6 +30,7 @@ import {
 	buildResolutionText,
 	getActivePlaylist,
 	getActiveWindow,
+	getLinkOutputSync,
 	getRemainingThresholds,
 	getWindowProgressPercent,
 	applyPolledSessionState,
@@ -37,6 +40,7 @@ import {
 	safeNumber,
 	safeString,
 	selectPlayerState,
+	type QPlayerOutputMappingSummary,
 } from './state.js'
 import { UpgradeScripts } from './upgrades.js'
 import { buildPlayerVariables } from './playerVariables.js'
@@ -50,6 +54,7 @@ interface RuntimeState {
 	state?: QPlayerStateSnapshot
 	sessionState?: QPlayerStateSnapshot
 	network?: QPlayerNetworkInfoResponse
+	osc?: QPlayerOscStatus
 	/** The connection's own Player, for the unprefixed variables and feedbacks. */
 	ndi?: QPlayerNdiStatus
 	omt?: QPlayerOmtStatus
@@ -139,6 +144,7 @@ export class ModuleInstance extends InstanceBase<ModuleConfig, ModuleSecrets> {
 	private websocketFailureLogged = false
 	private websocketConnected = false
 	private dynamicDefinitionsSignature = ''
+	private mappingPresetsSignature = ''
 	private readoutTimer: NodeJS.Timeout | undefined
 	/**
 	 * When the transport numbers now held in `runtimeState` were true.
@@ -225,6 +231,7 @@ export class ModuleInstance extends InstanceBase<ModuleConfig, ModuleSecrets> {
 			lastUpdated: null,
 		}
 		this.dynamicDefinitionsSignature = ''
+		this.mappingPresetsSignature = ''
 		this.transportSampledAt = 0
 		this.resetConnectionBackoff()
 		this.websocketFailureLogged = false
@@ -234,6 +241,7 @@ export class ModuleInstance extends InstanceBase<ModuleConfig, ModuleSecrets> {
 		this.lastStatusMessage = undefined
 		this.repaint()
 		this.updateActions()
+		this.updatePresets()
 		this.startPolling(true)
 		this.startReadoutTicker()
 		// Like QTimer, open the socket only after the HTTP probe succeeds.
@@ -277,6 +285,12 @@ export class ModuleInstance extends InstanceBase<ModuleConfig, ModuleSecrets> {
 
 	getPlayerSelection(): PlayerSelection {
 		return this.config.player === 'p1' || this.config.player === 'p2' ? this.config.player : 'active'
+	}
+
+	/** A Player's output mapping summary; `active` = the Player this connection watches. */
+	getOutputMapping(player: PlayerId | 'active'): QPlayerOutputMappingSummary | undefined {
+		const id = player === 'p1' || player === 'p2' ? player : this.getTargetPlayerId()
+		return (this.runtimeState.sessionState ?? this.runtimeState.state)?.outputMapping?.[id]
 	}
 
 	getTargetPlayerId(): PlayerId {
@@ -518,6 +532,7 @@ export class ModuleInstance extends InstanceBase<ModuleConfig, ModuleSecrets> {
 				state: nextState,
 				sessionState: nextSessionState,
 				network: nextNetwork,
+				osc: statusResponse.osc,
 				ndi: nextNdi,
 				omt: nextOmt,
 				ndiByPlayer: {
@@ -564,6 +579,21 @@ export class ModuleInstance extends InstanceBase<ModuleConfig, ModuleSecrets> {
 		options?: { refresh?: boolean; method?: 'POST' | 'PUT' },
 	): Promise<void> {
 		await this.postCommandForResult(path, body, options)
+	}
+
+	async sendOscCommand(address: string, args: string): Promise<void> {
+		const signal = (this.actionLifecycle.getStore() ?? this.fetchAbortController).signal
+		if (signal.aborted) return
+		if (!this.hasValidConfig()) throw new Error('Invalid module configuration')
+		const port = this.config.oscPort || this.runtimeState.osc?.port || DEFAULT_OSC_PORT
+		if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('OSC port must be 1–65535')
+		try {
+			await sendOscMessage(this.config.host.trim(), port, encodeOscMessage(address, args), signal)
+		} catch (error) {
+			if (signal.aborted) return
+			this.log('warn', `OSC: ${this.formatError(error)}`)
+			throw error
+		}
 	}
 
 	async postCommandForResult<T>(
@@ -921,6 +951,14 @@ export class ModuleInstance extends InstanceBase<ModuleConfig, ModuleSecrets> {
 	}
 
 	private refreshDynamicDefinitions(): void {
+		const mappingPresetsSignature = JSON.stringify(
+			(['p1', 'p2'] as const).map((player) => this.getOutputMapping(player)?.memories ?? []),
+		)
+		if (mappingPresetsSignature !== this.mappingPresetsSignature) {
+			this.mappingPresetsSignature = mappingPresetsSignature
+			this.updatePresets()
+		}
+
 		const playlistSignature = this.getPlaylists()
 			.map((playlist) => {
 				const items = Array.isArray(playlist.items) ? playlist.items : []
@@ -1087,6 +1125,13 @@ export class ModuleInstance extends InstanceBase<ModuleConfig, ModuleSecrets> {
 			link_instance_name: safeString(state?.spareInstanceName),
 			link_master_id: safeString(state?.spareMasterId),
 			link_master_name: safeString(state?.spareMasterName),
+			link_clock_state: state?.spareSync?.clock ?? '',
+			link_clock_offset_ms: state?.spareSync?.offsetMs ?? '',
+			link_clock_rtt_ms: state?.spareSync?.rttMs ?? '',
+			osc_running: this.isConnected && this.runtimeState.osc?.running === true,
+			osc_port: this.runtimeState.osc?.port ?? '',
+			osc_local_only: this.runtimeState.osc?.localOnly === true,
+			osc_error: this.runtimeState.osc?.error ?? '',
 			monitor_available: this.runtimeState.monitorWindow?.available === true,
 			monitor_display_id: safeNumber(monitorDisplay?.id),
 			monitor_display_name: safeString(monitorDisplay?.displayName || monitorDisplay?.modelName),
@@ -1095,6 +1140,27 @@ export class ModuleInstance extends InstanceBase<ModuleConfig, ModuleSecrets> {
 			remaining_alert_threshold: remainingThresholds.red,
 			remaining_threshold_mode: remainingThresholds.mode,
 			...buildPlayerVariables(state, this.runtimeState.ndi, this.runtimeState.omt, this.progressPercent),
+		}
+
+		// Output mapping: the watched Player, then each Player by name.
+		for (const [prefix, player] of [
+			['', 'active'],
+			['p1_', 'p1'],
+			['p2_', 'p2'],
+		] as const) {
+			const mapping = this.getOutputMapping(player)
+			values[`${prefix}mapping_enabled`] = mapping?.enabled === true
+			values[`${prefix}mapping_locked`] = mapping?.locked === true
+			values[`${prefix}mapping_memory_number`] = mapping?.activeMemory?.number ?? ''
+			values[`${prefix}mapping_memory_name`] = mapping?.activeMemory?.name ?? ''
+			for (const window of ['preview', 'program'] as const) {
+				const measure = getLinkOutputSync(state?.spareSync, player === 'active' ? playerId : player, window)
+				values[`${prefix}${window}_sync_state`] = measure?.state ?? ''
+				values[`${prefix}${window}_sync_error_ms`] = measure?.errorMs ?? ''
+				values[`${prefix}${window}_sync_error_frames`] = measure?.frames ?? ''
+				values[`${prefix}${window}_sync_follow_state`] = measure?.follow?.state ?? ''
+				values[`${prefix}${window}_sync_trim_percent`] = measure?.follow?.trimPct ?? ''
+			}
 		}
 
 		for (const player of ['p1', 'p2'] as const) {

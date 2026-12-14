@@ -1,6 +1,8 @@
 import type { CompanionActionDefinitions, SomeCompanionActionInputField } from '@companion-module/base'
 import {
 	ACTION_PLAYER_CHOICES,
+	MAPPING_OUTPUT_CHOICES,
+	MAPPING_STAGE_CHOICES,
 	ON_OFF_CHOICES,
 	LOOP_ITEM_MODE_CHOICES,
 	MONITOR_WINDOW_ACTION_CHOICES,
@@ -257,6 +259,9 @@ const PLAYER_SCOPED_ACTION_IDS = new Set([
 	'output_clock',
 	'output_logo',
 	'output_pattern',
+	'output_mapping_recall',
+	'output_mapping_bypass',
+	'output_mapping_stage',
 	'ndi_initialize',
 	'ndi_start',
 	'ndi_stop',
@@ -1578,6 +1583,89 @@ export function UpdateActions(self: ModuleInstance): void {
 			name: 'Output: Test pattern',
 			options: [],
 			callback: async () => self.postCommand('/api/output/pattern'),
+		},
+		output_mapping_recall: {
+			name: 'Output mapping: Recall memory',
+			description: 'Recall a full or partial memory saved in QPlayer, by number or name.',
+			options: [
+				{ id: 'memory', type: 'textinput', label: 'Memory (number or name)', default: '1', useVariables: true },
+			],
+			callback: async (event) => {
+				const memory = String(event.options.memory ?? '').trim()
+				if (!memory) throw new Error('Enter a mapping memory number or name')
+				await self.postCommand('/api/output/mapping/recall', { memory })
+			},
+		},
+		output_mapping_stage: {
+			name: 'Output mapping: Set stage on an output',
+			description: 'Switch slicing, warp or masks, or select which blend curve or colour settings an output uses.',
+			options: [
+				{ id: 'output', type: 'dropdown', label: 'Output', default: 'display', choices: MAPPING_OUTPUT_CHOICES },
+				{ id: 'stage', type: 'dropdown', label: 'Stage', default: 'warp', choices: MAPPING_STAGE_CHOICES },
+				{
+					id: 'switch',
+					type: 'dropdown',
+					label: 'State',
+					default: 'toggle',
+					choices: [...TOGGLE_CHOICES],
+					isVisibleExpression: "$(options:stage) != 'blend' && $(options:stage) != 'color'",
+				},
+				{
+					id: 'mode',
+					type: 'dropdown',
+					label: 'Settings to apply',
+					default: 'shared',
+					choices: [
+						{ id: 'off', label: 'Off' },
+						{ id: 'shared', label: 'Shared' },
+						{ id: 'custom', label: 'Specific to this output' },
+					],
+					isVisibleExpression: "$(options:stage) == 'blend' || $(options:stage) == 'color'",
+				},
+			],
+			callback: async ({ options }) => {
+				const { output, stage } = options
+				const state = stage === 'blend' || stage === 'color' ? options.mode : options.switch
+				await self.postCommand('/api/output/mapping/stage', { output, stage, state })
+			},
+		},
+		osc_send: {
+			name: 'OSC: Send command to QPlayer',
+			description: 'Send one UDP message to the configured QPlayer host and OSC port.',
+			options: [
+				{ id: 'address', type: 'textinput', label: 'OSC address', default: '/qplayer/ping', useVariables: true },
+				{
+					id: 'args',
+					type: 'textinput',
+					label: 'OSC arguments (JSON array)',
+					default: '[]',
+					useVariables: true,
+					tooltip: 'Examples: [3] or ["Main Hall"] for a mapping recall, [true] for bypass. Use [] for no arguments.',
+				},
+			],
+			callback: async ({ options }) =>
+				self.sendOscCommand(String(options.address ?? '').trim(), String(options.args ?? '')),
+		},
+		output_mapping_bypass: {
+			name: 'Output mapping: On / Off',
+			description: 'Off sends the clean canvas to every output (bypass).',
+			options: [
+				{
+					id: 'state',
+					type: 'dropdown',
+					label: 'Mapping',
+					default: 'toggle',
+					choices: [
+						{ id: 'on', label: 'On' },
+						{ id: 'off', label: 'Off (bypass)' },
+						{ id: 'toggle', label: 'Toggle' },
+					],
+				},
+			],
+			callback: async (event) => {
+				if (event.options.state === 'toggle') await self.postCommand('/api/output/mapping/toggle')
+				else await self.postCommand('/api/output/mapping/bypass', { bypass: event.options.state === 'off' })
+			},
 		},
 		ndi_initialize: {
 			name: 'NDI: Initialize',

@@ -3,6 +3,8 @@ import type { CompanionFeedbackDefinitions, SomeCompanionFeedbackInputField } fr
 import {
 	ACTION_PLAYER_CHOICES,
 	AUDIO_METER_CHOICES,
+	MAPPING_OUTPUT_CHOICES,
+	MAPPING_STAGE_CHOICES,
 	COMPARISON_CHOICES,
 	MARK_STATE_CHOICES,
 	MATCH_CHOICES,
@@ -20,6 +22,7 @@ import {
 	compareStrings,
 	getAudioMeterValue,
 	getActiveWindow,
+	getLinkOutputSync,
 	getMediaDisplayName,
 	getMediaType,
 	getPlaybackDirection,
@@ -87,6 +90,8 @@ const CONNECTION_SCOPED_FEEDBACK_IDS = new Set([
 	'values_can_redo',
 	'controlled_player',
 	'link_role',
+	'link_clock_locked',
+	'osc_running',
 	'monitor_available',
 	'dual_sync_transports_enabled',
 	'dual_sync_transitions_enabled',
@@ -318,6 +323,107 @@ export function UpdateFeedbacks(self: ModuleInstance): void {
 			defaultStyle: { bgcolor: combineRgb(245, 158, 11), color: combineRgb(0, 0, 0) },
 			options: [],
 			callback: () => self.getCommandState()?.isTransitioning === true,
+		},
+		output_mapping_on: {
+			name: 'Output mapping is on',
+			type: 'boolean',
+			defaultStyle: { bgcolor: combineRgb(4, 120, 87), color: combineRgb(255, 255, 255) },
+			options: [],
+			callback: () => self.getOutputMapping(self.getCommandPlayerId())?.enabled === true,
+		},
+		output_mapping_memory: {
+			name: 'Output mapping memory is active',
+			type: 'boolean',
+			defaultStyle: { bgcolor: combineRgb(2, 132, 199), color: combineRgb(255, 255, 255) },
+			options: [
+				{ id: 'memory', type: 'textinput', label: 'Memory (number or name)', default: '1', useVariables: true },
+			],
+			callback: (feedback) => {
+				const mapping = self.getOutputMapping(self.getCommandPlayerId())
+				const active = mapping?.activeMemory
+				const wanted = String(feedback.options.memory ?? '')
+					.trim()
+					.toLocaleLowerCase()
+				if (!active || !wanted) return false
+				const memories = mapping?.memories ?? [active]
+				const byNumber = /^\d+$/.test(wanted) && memories.find((memory) => memory.number === Number(wanted))
+				const match = byNumber || memories.find((memory) => memory.name.toLocaleLowerCase() === wanted)
+				return match?.number === active.number
+			},
+		},
+		output_mapping_locked: {
+			name: 'Output mapping editor is locked',
+			type: 'boolean',
+			defaultStyle: { bgcolor: combineRgb(180, 83, 9), color: combineRgb(255, 255, 255) },
+			options: [],
+			callback: () => self.getOutputMapping(self.getCommandPlayerId())?.locked === true,
+		},
+		output_mapping_stage_on: {
+			name: 'Output mapping stage is active on an output',
+			type: 'boolean',
+			defaultStyle: { bgcolor: combineRgb(4, 120, 87), color: combineRgb(255, 255, 255) },
+			options: [
+				{ id: 'output', type: 'dropdown', label: 'Output', default: 'display', choices: MAPPING_OUTPUT_CHOICES },
+				{ id: 'stage', type: 'dropdown', label: 'Stage', default: 'warp', choices: MAPPING_STAGE_CHOICES },
+			],
+			callback: ({ options }) => {
+				const mapping = self.getOutputMapping(self.getCommandPlayerId())
+				const output = mapping?.outputs?.[String(options.output)]
+				if (!mapping?.enabled || !output) return false
+				switch (options.stage) {
+					case 'slices':
+						return output.slices
+					case 'warp':
+						return output.warp
+					case 'mask':
+						return output.mask
+					case 'blend':
+						return output.slices && (output.blend === 'shared' || output.blend === 'custom')
+					case 'color':
+						return output.color === 'shared' || output.color === 'custom'
+					default:
+						return false
+				}
+			},
+		},
+		osc_running: {
+			name: 'QPlayer OSC listener is running',
+			type: 'boolean',
+			defaultStyle: { bgcolor: combineRgb(4, 120, 87), color: combineRgb(255, 255, 255) },
+			options: [],
+			callback: () => self.isConnected && self.runtimeState.osc?.running === true,
+		},
+		link_clock_locked: {
+			name: 'LINK clock is locked to the MASTER',
+			type: 'boolean',
+			defaultStyle: { bgcolor: combineRgb(4, 120, 87), color: combineRgb(255, 255, 255) },
+			options: [],
+			callback: () => self.isConnected && self.getCommandState()?.spareSync?.clock === 'locked',
+		},
+		link_output_sync_state: {
+			name: 'LINK window sync matches',
+			type: 'boolean',
+			defaultStyle: { bgcolor: combineRgb(4, 120, 87), color: combineRgb(255, 255, 255) },
+			options: [
+				{ id: 'window', type: 'dropdown', label: 'Window', default: 'program', choices: [...WINDOW_CHOICES] },
+				{
+					id: 'state',
+					type: 'dropdown',
+					label: 'Sync state',
+					default: 'aligned',
+					choices: [
+						{ id: 'measuring', label: 'Measuring' },
+						{ id: 'aligned', label: 'Aligned (within ¼ frame)' },
+						{ id: 'close', label: 'Close (within one frame)' },
+						{ id: 'apart', label: 'More than one frame apart' },
+					],
+				},
+			],
+			callback: ({ options }) => {
+				const window = options.window === 'preview' ? 'preview' : 'program'
+				const output = getLinkOutputSync(self.getCommandState()?.spareSync, self.getCommandPlayerId(), window)
+				return self.isConnected && !!output && output.state === options.state
+			},
 		},
 		program_mode: {
 			name: 'Program mode matches',

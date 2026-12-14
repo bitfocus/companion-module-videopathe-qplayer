@@ -100,8 +100,60 @@ export interface QPlayerOmtStateSnapshot {
 	includeAlpha?: boolean
 }
 
+/** One Player's output mapping (warp / blend / colour), as QPlayer publishes it. */
+export interface QPlayerOutputMappingSummary {
+	enabled?: boolean
+	locked?: boolean
+	activeMemory?: { number: number; name: string } | null
+	memories?: Array<{ number: number; name: string }>
+	outputs?: Partial<
+		Record<
+			string,
+			{
+				slices: boolean
+				warp: boolean
+				mask: boolean
+				blend: 'off' | 'shared' | 'custom'
+				color: 'off' | 'shared' | 'custom'
+			}
+		>
+	>
+}
+
+export interface QPlayerOscStatus {
+	running: boolean
+	port: number | null
+	localOnly: boolean
+	error: string | null
+}
+
+interface LinkOutputSync {
+	key: string
+	errorMs: number
+	frames: number
+	state: 'measuring' | 'aligned' | 'close' | 'apart'
+	follow?: { state: string; trimPct: number }
+}
+
+export interface QPlayerLinkSync {
+	clock: string
+	offsetMs: number
+	rttMs: number
+	outputs: LinkOutputSync[]
+}
+
+export function getLinkOutputSync(
+	sync: QPlayerLinkSync | null | undefined,
+	player: PlayerId,
+	window: WindowTarget,
+): LinkOutputSync | undefined {
+	return Array.isArray(sync?.outputs) ? sync.outputs.find((output) => output?.key === `${player}.${window}`) : undefined
+}
+
 export interface QPlayerStateSnapshot {
 	triggerCatalog?: QPlayerTriggerCatalog
+	/** Session-wide: both Players' output mapping summaries. */
+	outputMapping?: Partial<Record<PlayerId, QPlayerOutputMappingSummary>>
 	editHistory?: { canUndo: boolean; canRedo: boolean; undoLabel?: string; redoLabel?: string }
 
 	activePlayer?: PlayerId
@@ -114,6 +166,7 @@ export interface QPlayerStateSnapshot {
 	spareMasterName?: string
 	spareInstanceId?: string
 	spareInstanceName?: string
+	spareSync?: QPlayerLinkSync | null
 	playerNames?: Partial<Record<PlayerId, string>>
 	players?: Partial<Record<PlayerId, QPlayerStateSnapshot>>
 	isPlaying?: boolean
@@ -186,6 +239,7 @@ export interface QPlayerStatusResponse {
 	status?: string
 	timestamp?: string
 	state?: QPlayerStateSnapshot
+	osc?: QPlayerOscStatus
 	network?: {
 		ip?: string
 		port?: number
@@ -786,6 +840,8 @@ export const WEBSOCKET_OWNED_STATE_KEYS = [
 	'players',
 	'triggerCatalog',
 	'editHistory',
+	'outputMapping',
+	'spareSync',
 	'isPlaying',
 	'activePlayer',
 	'playerNames',

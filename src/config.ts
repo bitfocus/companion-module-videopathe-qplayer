@@ -1,4 +1,5 @@
 import type { SomeCompanionConfigField } from '@companion-module/base'
+import { DEFAULT_OSC_PORT } from './osc.js'
 
 export const DEFAULT_POLL_INTERVAL_MS = 1000
 
@@ -6,6 +7,7 @@ export interface ModuleConfig {
 	host: string
 	port: number
 	pollInterval: number
+	oscPort?: number
 	player?: 'active' | 'p1' | 'p2'
 }
 
@@ -61,6 +63,16 @@ export function GetConfigFields(): SomeCompanionConfigField[] {
 			default: 2224,
 			min: 1,
 			max: 65535,
+		},
+		{
+			type: 'number',
+			id: 'oscPort',
+			label: 'QPlayer OSC port override',
+			width: 4,
+			default: 0,
+			min: 0,
+			max: 65535,
+			tooltip: `UDP. 0 uses the port reported by QPlayer, falling back to ${DEFAULT_OSC_PORT}.`,
 		},
 		{
 			type: 'number',

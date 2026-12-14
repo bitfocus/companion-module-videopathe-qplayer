@@ -8,6 +8,22 @@ export const PLAYER_CHOICES = [
 	{ id: 'p2', label: 'Player 2' },
 ] as const
 
+export const MAPPING_OUTPUT_CHOICES = [
+	{ id: 'display', label: 'Display' },
+	{ id: 'decklink', label: 'DeckLink' },
+	{ id: 'ndi', label: 'NDI' },
+	{ id: 'omt', label: 'OMT' },
+	{ id: 'webrtc', label: 'WebRTC' },
+]
+
+export const MAPPING_STAGE_CHOICES = [
+	{ id: 'slices', label: 'Slicing' },
+	{ id: 'warp', label: 'Warp' },
+	{ id: 'mask', label: 'Masks' },
+	{ id: 'blend', label: 'Blend' },
+	{ id: 'color', label: 'Colour / LUT' },
+]
+
 export const PLAYER_WITH_ACTIVE_CHOICES = [
 	{ id: 'active', label: 'Player currently controlled in QPlayer' },
 	...PLAYER_CHOICES,

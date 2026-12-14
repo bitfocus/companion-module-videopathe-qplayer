@@ -132,6 +132,51 @@ export function UpdatePresets(self: ModuleInstance): void {
 	}
 
 	createActionPreset(
+		'output_mapping_toggle',
+		'Output mapping',
+		'Toggle output mapping',
+		'MAPPING',
+		combineRgb(55, 65, 81),
+		combineRgb(255, 255, 255),
+		'output_mapping_bypass',
+		{ state: 'toggle' },
+		[{ feedbackId: 'output_mapping_on', options: {}, style: { bgcolor: combineRgb(4, 120, 87) } }],
+		'14',
+	)
+	createActionPreset(
+		'output_mapping_recall',
+		'Output mapping',
+		'Recall mapping memory (set its number or name)',
+		'RECALL\nMAP',
+		combineRgb(2, 132, 199),
+		combineRgb(255, 255, 255),
+		'output_mapping_recall',
+		{ memory: '1' },
+		[{ feedbackId: 'output_mapping_memory', options: { memory: '1' }, style: { bgcolor: combineRgb(4, 120, 87) } }],
+	)
+	for (const player of ['p1', 'p2'] as const) {
+		const memories = self.getOutputMapping(player)?.memories
+		if (!Array.isArray(memories)) continue
+		for (const { number, name } of memories) {
+			const ref = String(number)
+			const label = `${player.toUpperCase()} · ${ref}`
+			const options = { player, memory: ref }
+			createActionPreset(
+				`output_mapping_memory_${player}_${ref}`,
+				'Output mapping',
+				name ? `${label} · ${name}` : label,
+				name ? `${label}\n${name}` : label,
+				combineRgb(55, 65, 81),
+				combineRgb(255, 255, 255),
+				'output_mapping_recall',
+				options,
+				[{ feedbackId: 'output_mapping_memory', options, style: { bgcolor: combineRgb(4, 120, 87) } }],
+				'14',
+			)
+		}
+	}
+
+	createActionPreset(
 		'play',
 		'Transport',
 		'Play active window',

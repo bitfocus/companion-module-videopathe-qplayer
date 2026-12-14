@@ -3,7 +3,7 @@
 	"id": "videopathe-qplayer",
 	"name": "videopathe-qplayer",
 	"shortname": "QPlayer",
-	"description": "Control both QPlayer Players through its HTTP and WebSocket API",
+	"description": "Control both QPlayer Players, output mapping and OSC",
 	"version": "0.0.0",
 	"license": "MIT",
 	"repository": "git+https://github.com/bitfocus/companion-module-videopathe-qplayer.git",
@@ -23,5 +23,5 @@
 	"legacyIds": [],
 	"manufacturer": "Videopathe",
 	"products": ["QPlayer"],
-	"keywords": ["video", "playback", "playlist", "dual-player", "ping-pong", "ndi", "omt", "show-control"]
+	"keywords": ["video", "playback", "playlist", "dual-player", "ping-pong", "ndi", "omt", "show-control", "osc", "warp", "blend"]
 }

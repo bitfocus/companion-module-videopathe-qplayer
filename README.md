@@ -1,9 +1,9 @@
 A [Bitfocus Companion](https://bitfocus.io/companion) module to control **QPlayer**, the dual-player video
-playback application for Windows and macOS, over its local HTTP and WebSocket API.
+playback application for Windows and macOS, over HTTP, WebSocket and OSC.
 
 QPlayer is available on [videopathe.com](https://videopathe.com).
 
-Current module release: **1.0.1**. See [CHANGELOG.md](./CHANGELOG.md) for the review fixes and additions.
+Current module release **1.2.0**. See [CHANGELOG.md](./CHANGELOG.md) for changes.
 
 See [HELP.md](./companion/HELP.md) for the in-Companion help page, and [LICENSE](./LICENSE).
 
@@ -35,7 +35,8 @@ It covers:
 - fullscreen (extended) output per Player, and the monitoring window
 - audio mute on the two buses the application names — Main Mix and Monitoring
 - saved triggers and sequences, start/end playlist bindings, device health and desktop Undo/Redo (QPlayer 2026.11.0+)
-- 77 actions, 39 feedbacks, 354 variables and 54 ready-made presets
+- output mapping memories, stage controls per output, and a bypass per Player (QPlayer 2026.12)
+- OSC commands over UDP and LINK clock and alignment readouts (QPlayer 2026.12)
 
 ## Requirements
 
@@ -188,9 +189,58 @@ does not exist yet at the moment the button is built.
 | ▸ OMT: Start / Stop                           | —                                               |                                             |
 | Player: Select controlled Player              | Player 1 / Player 2                             | Switches which Player QPlayer itself drives |
 
+### Output mapping
+
+Save full or partial memories in QPlayer's **Output** window for each Player. A
+memory can carry slicing and warp, blend, colour and 3D LUT choices, masks or
+per-output settings. **Recall memory** accepts a number or a name. The **Output
+mapping** preset category shows saved P1 and P2 memories, with a feedback
+colour on the active memory. **On / Off** bypasses or restores the mapping
+across every output of the selected Player.
+
+**Set stage on an output** targets Display, DeckLink, NDI, OMT or WebRTC. Use
+On, Off or Toggle for Slicing, Warp and Masks. Blend and Colour / LUT use Off,
+Shared or Specific to this output. Turning on warp enables slicing. Turning
+off slicing disables warp and suspends the blend. The **Output mapping stage
+is active on an output** feedback takes the global bypass into account.
+
+Set the points, slices, blend widths, masks, colour, LUTs and calibration
+overlays in QPlayer's Output window. Its editor lock also guards Companion
+stage changes. You can recall memories and use the bypass while it is locked.
+
+### OSC and LINK synchronisation
+
+Enable the OSC listener in QPlayer under **Settings › Control**. **OSC: Send
+command to QPlayer** sends a UDP message to the configured IPv4 host or
+hostname. **OSC port override** defaults to `0`, which follows the reported
+listener port and falls back to `9224`.
+
+| OSC address | Arguments |
+| --- | --- |
+| `/qplayer/player/take` | `[]` |
+| `/qplayer/p2/output/mapping/recall` | `[3]` or `["Main Hall"]` |
+| `/qplayer/p2/output/mapping/bypass` | `[true]` |
+| `/qplayer/p2/output/mapping/stage` | `["display", "warp", "on"]` |
+
+Use the `/qplayer/p1/` or `/qplayer/p2/` prefix to target a fixed Player in an
+OSC address. The shorter `/qplayer/` commands follow QPlayer's active Player.
+Custom addresses in QPlayer's OSC settings also work. OSC commands use UDP
+without an acknowledgement. Monitor the listener with `osc_running`,
+`osc_port`, `osc_local_only` and `osc_error`. QPlayer restricts OSC to the local
+machine when the API PIN is enabled. Regular Companion actions work remotely
+over HTTP with the PIN.
+
+On a connected BACKUP or SLAVE, the `link_clock_state`,
+`link_clock_offset_ms` and `link_clock_rtt_ms` variables describe the local
+clock against the MASTER. The `preview_` and `program_` prefixes provide
+per-window `sync_state`, `sync_error_ms`, `sync_error_frames`,
+`sync_follow_state` and `sync_trim_percent`. Add `p1_` or `p2_` to pin the
+measurement to a Player. The follower and trim values apply to a BACKUP
+while it is following the MASTER.
+
 ## Feedbacks
 
-33 feedbacks — 32 boolean and one advanced. Those that address a playback channel carry the same **Target
+Feedbacks that address a playback channel carry the same **Target
 Player** dropdown as the actions, so the colour on a readout button and the number printed on it can name the
 same Player.
 
@@ -239,15 +289,15 @@ values_ to type numbers that belong to that button alone.
 
 ## Variables
 
-354 variables, all prefixed with `$(videopathe-qplayer:…)`, in three sets.
+Variables are prefixed with `$(videopathe-qplayer:…)`.
 
-**Connection-wide** (17, published once) — `connection_status`, `websocket_connected`, `server_url`,
+**Connection-wide** — `connection_status`, `websocket_connected`, `server_url`,
 `last_updated`, `network_primary_ip`, `network_hostname`, `network_port`, `player_id`, `player_name`,
 `dual_player_enabled`, `monitor_available`, `monitor_display_id`, `monitor_display_name`,
 `monitor_display_resolution`, and QPlayer's own readout thresholds `remaining_warn_threshold`,
 `remaining_alert_threshold`, `remaining_threshold_mode` (which names their unit).
 
-**Per-Player** (97, published three times) — the bare names describe the Player this connection watches; the
+**Per-Player** — the bare names describe the Player this connection watches; the
 same names under `p1_` and `p2_` describe each Player by name, so one connection can drive a readout for
 either:
 
@@ -278,9 +328,8 @@ Renaming a Player in QPlayer repaints the button.
 
 ## Presets
 
-48 ready-made buttons in eight categories. Every preset also carries a "connection lost" feedback that turns
-the button dark red when QPlayer is unreachable. Presets drop in on `Active Player` — to build a page
-dedicated to one Player, set the button's **Target Player** after dropping it.
+Ready-made buttons carry a "connection lost" feedback that turns the button dark red when QPlayer is
+unreachable. Saved-memory presets target the Player that owns the memory.
 
 - **Transport** — Play, Pause, Stop, Take, Cut, Fade, Fade to Alpha, Next, Previous, Eject, ±10 s jog, three
   GOTO buttons (1′, 30″ and 10″ before the OUT mark), Loop, Loop Fade, Loop Ping-Pong, Shuffle
@@ -288,6 +337,7 @@ dedicated to one Player, set the button's **Target Player** after dropping it.
 - **Windows** — select Preview or Program as the active window
 - **Players** — select Player 1 / Player 2 as the Player QPlayer drives
 - **Outputs** — Black, Clock, Logo, Test pattern
+- **Output mapping** — bypass toggle, configurable recall and P1/P2 memory buttons
 - **Services** — fullscreen output toggle, NDI start/stop, OMT start/stop, open monitor window
 - **Audio** — six mute buttons: the Main Mix and Monitoring of the active Player, and each bus pinned to
   Player 1 and to Player 2. They light red while that bus is muted
@@ -333,6 +383,7 @@ QPlayer** connection. In watch mode, Companion reloads the module when the files
 - `POST /api/player/*` — transport, seek, marks, loops, transitions, volume, mute, shuffle, window selection,
   media loading, the Dual Player gangs
 - `POST /api/output/{black,clock,logo,pattern}`
+- `GET /api/output/mapping`, `POST /api/output/mapping/{recall,bypass,toggle,stage}`
 - `POST /api/playlist/select`, `/api/playlist/patch`, `/api/playlist/item/patch`,
   `/api/playlist/load-to-{preview,program}`
 - `POST /api/library/{play,load,remove}`

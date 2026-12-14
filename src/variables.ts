@@ -24,6 +24,13 @@ const CONNECTION_VARIABLES: CompanionVariableDefinition[] = [
 	{ variableId: 'link_instance_name', name: 'QPlayer Link instance name' },
 	{ variableId: 'link_master_id', name: 'Assigned MASTER ID' },
 	{ variableId: 'link_master_name', name: 'Assigned MASTER name' },
+	{ variableId: 'link_clock_state', name: 'LINK clock state on this BACKUP or SLAVE' },
+	{ variableId: 'link_clock_offset_ms', name: 'LINK clock offset from MASTER (ms)' },
+	{ variableId: 'link_clock_rtt_ms', name: 'LINK clock round-trip time (ms)' },
+	{ variableId: 'osc_running', name: 'QPlayer OSC listener running' },
+	{ variableId: 'osc_port', name: 'QPlayer OSC listening port (UDP)' },
+	{ variableId: 'osc_local_only', name: 'QPlayer OSC listener restricted to this machine' },
+	{ variableId: 'osc_error', name: 'QPlayer OSC listener error' },
 	{ variableId: 'monitor_available', name: 'Monitor window target available' },
 	{ variableId: 'monitor_display_id', name: 'Monitor target display ID' },
 	{ variableId: 'monitor_display_name', name: 'Monitor target display name' },
@@ -33,6 +40,27 @@ const CONNECTION_VARIABLES: CompanionVariableDefinition[] = [
 	{ variableId: 'remaining_warn_threshold', name: 'Remaining time warn threshold (QPlayer setting)' },
 	{ variableId: 'remaining_alert_threshold', name: 'Remaining time alert threshold (QPlayer setting)' },
 	{ variableId: 'remaining_threshold_mode', name: 'Remaining time threshold mode (seconds or percent)' },
+	// Output mapping (warp / blend / colour): the watched Player, then P1 and P2.
+	...(['', 'p1_', 'p2_'] as const).flatMap((prefix) => {
+		const who = prefix === 'p1_' ? 'Player 1' : prefix === 'p2_' ? 'Player 2' : 'watched Player'
+		return [
+			{ variableId: `${prefix}mapping_enabled`, name: `Output mapping on (${who})` },
+			{ variableId: `${prefix}mapping_locked`, name: `Output mapping editor locked (${who})` },
+			{ variableId: `${prefix}mapping_memory_number`, name: `Output mapping active memory number (${who})` },
+			{ variableId: `${prefix}mapping_memory_name`, name: `Output mapping active memory name (${who})` },
+			...(['preview', 'program'] as const).flatMap((window) => {
+				const id = `${prefix}${window}_sync`
+				const label = `${window === 'preview' ? 'Preview' : 'Program'} sync (${who})`
+				return [
+					{ variableId: `${id}_state`, name: `${label} state` },
+					{ variableId: `${id}_error_ms`, name: `${label} offset from MASTER (ms)` },
+					{ variableId: `${id}_error_frames`, name: `${label} offset from MASTER (frames)` },
+					{ variableId: `${id}_follow_state`, name: `${label} BACKUP follower state` },
+					{ variableId: `${id}_trim_percent`, name: `${label} BACKUP speed adjustment (%)` },
+				]
+			}),
+		]
+	}),
 ]
 
 /**

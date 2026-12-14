@@ -1,6 +1,6 @@
 ## QPlayer
 
-This module controls QPlayer through the HTTP and WebSocket API exposed by the desktop application.
+This module controls QPlayer over HTTP, WebSocket and OSC.
 
 ### Connection
 
@@ -10,6 +10,7 @@ This module controls QPlayer through the HTTP and WebSocket API exposed by the d
 - Player target: active Player, Player 1, or Player 2
 - API PIN: leave blank unless QPlayer has a PIN set
 - Polling complements the live WebSocket state stream
+- OSC port override `0` follows the application's OSC listener port, with `9224` as the fallback
 
 The module checks `/api/status` before asking any secondary endpoint. If
 QPlayer is unavailable it backs off progressively up to 60 seconds and reports
@@ -113,6 +114,14 @@ so the Companion connection must point to a local QPlayer for this action.
 The module also publishes the current Link role, instance identity and assigned
 MASTER as variables. `QPlayer Link role matches` can light a MASTER, BACKUP or
 SLAVE status button.
+
+On the BACKUP or SLAVE, **LINK clock is locked to the MASTER** and
+**LINK window sync matches** show the clock and the alignment of the selected
+Player's Preview or Program. Use `link_clock_state`, `link_clock_offset_ms` and
+`link_clock_rtt_ms` for the clock. Each window exposes `sync_state`,
+`sync_error_ms`, `sync_error_frames`, `sync_follow_state` and `sync_trim_percent`
+under `preview_` and `program_`, with optional `p1_` or `p2_` prefixes. The
+follower and trim values apply to the BACKUP.
 
 ### QMonitor / WebRTC streams
 
@@ -221,3 +230,46 @@ connections. A rejected action (for example an unknown media ID) is logged witho
 turning an otherwise healthy connection red. Idle readout timers stay silent and
 only changed variables are sent. Variable-enabled options are resolved once by
 Companion; values containing literal `$(` are preserved.
+
+### Output mapping (QPlayer 2026.12)
+
+Create full or partial memories in QPlayer's **Output** window. **Recall
+memory** accepts their number or name. The **Output mapping** preset category
+shows saved P1 and P2 memories. **On / Off** bypasses or restores the mapping
+across every output of the selected Player.
+
+**Set stage on an output** controls Display, DeckLink, NDI, OMT and WebRTC
+independently. Slicing, Warp and Masks offer On, Off and Toggle. Blend and
+Colour / LUT offer Off, Shared and Specific to this output. Warp turns on
+slicing, and turning slicing off turns warp off and suspends blend. Use the
+stage feedback to see what is active with the global mapping switch applied.
+The editor lock guards stage changes. Recall and bypass work while it is locked.
+
+Adjust slices, points, blend widths, colour, LUTs, masks and calibration overlays
+in QPlayer's Output window. Use `mapping_enabled`, `mapping_locked`,
+`mapping_memory_number` and `mapping_memory_name` to show the current state.
+The same variables are available with `p1_` and `p2_` prefixes.
+
+### OSC (QPlayer 2026.12)
+
+Enable OSC in QPlayer under **Settings › Control**. **OSC: Send command to
+QPlayer** uses the configured host over IPv4 and sends one UDP datagram.
+Enter the OSC address and arguments as a JSON array, for example:
+
+| Address | Arguments |
+| --- | --- |
+| `/qplayer/player/take` | `[]` |
+| `/qplayer/p2/output/mapping/recall` | `[3]` or `["Main Hall"]` |
+| `/qplayer/p2/output/mapping/stage` | `["display", "warp", "on"]` |
+
+Add `/p1` or `/p2` after `/qplayer` to target that Player. QPlayer also accepts
+the custom OSC addresses you set up in its Control settings. Sending over UDP
+does not acknowledge execution. Check **QPlayer OSC listener is running**
+or the `osc_running`, `osc_port`, `osc_local_only` and `osc_error` variables
+for listener status.
+
+QPlayer can send mapping feedback to a configured OSC surface. With the prefix
+`/qplayer/output/mapping`, use the suffixes `/enabled`, `/locked`,
+`/memory/number` and `/memory/name`. Add `/p1` or `/p2` after `/qplayer` to
+follow a fixed Player. QPlayer only accepts local OSC commands when its API PIN
+is enabled. The module's regular HTTP actions work remotely with the PIN.
