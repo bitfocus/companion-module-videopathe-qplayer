@@ -3,7 +3,7 @@ playback application for Windows and macOS, over HTTP, WebSocket and OSC.
 
 QPlayer is available on [videopathe.com](https://videopathe.com).
 
-Current module release **1.2.0**. See [CHANGELOG.md](./CHANGELOG.md) for changes.
+Current module release **1.1.0**. See [CHANGELOG.md](./CHANGELOG.md) for changes.
 
 See [HELP.md](./companion/HELP.md) for the in-Companion help page, and [LICENSE](./LICENSE).
 

@@ -1,4 +1,4 @@
-# 1.0.4
+# 1.1.0
 
 - Recall full or partial output mapping memories by number or name. Companion
   offers buttons for memories saved on each Player and a global bypass per Player.
